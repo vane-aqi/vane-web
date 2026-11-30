@@ -10,6 +10,7 @@ const API = '/api';
 interface WireMonitor {
   id: string;
   name: string;
+  roomId?: string;
   portPath: string;
   online: boolean;
   simulated: boolean;
@@ -92,12 +93,17 @@ export class BridgeSensorSource extends SensorSource {
   async disconnect(monitorId: string): Promise<void> {
     await request(`${API}/monitors/${encodeURIComponent(monitorId)}`, { method: 'DELETE' });
   }
+
+  async renameRoom(roomId: string, name: string): Promise<void> {
+    await request(`${API}/rooms/${encodeURIComponent(roomId)}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+  }
 }
 
 function fromWire(m: WireMonitor): MonitorFeed {
   return {
     id: m.id,
     name: m.name,
+    roomId: m.roomId,
     portPath: m.portPath,
     online: m.online,
     simulated: m.simulated,

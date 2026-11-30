@@ -22,6 +22,15 @@
   /* The weather vane's arrowhead and heading dot: a spruce green from the brand's neutrals. */
   --vane-accent: #2f7a55;
 
+  /* One line per room on the History chart. Kept clear of the status hues (sky blue,
+     ochre, burnt red) so a room's color never reads as "good" or "bad", and at least
+     3:1 against the page and the zone bands. Rooms also differ by dash style and are
+     labeled at the line ends, so color is never the only cue. */
+  --series-1: #0f1512;
+  --series-2: #2f7a55;
+  --series-3: #6a4c9c;
+  --series-4: #9a3f6b;
+
   /*
    * Status palette, named for what the air looks like:
    *   Clear (good)  open sky blue
@@ -78,6 +87,10 @@
   --line-strong: #3b4640;
   --signal: #e0603f;
   --vane-accent: #6cc196;
+  --series-1: #e6eae3;
+  --series-2: #6cc196;
+  --series-3: #b8a2e6;
+  --series-4: #e58bb5;
   --cold-fill: #3f80d0;
   --comfort-fill: #7d9a88;
   --hot-fill: #c4554f;

@@ -246,6 +246,46 @@ h1 {
   min-width: 0;
 }
 
+/* The Readings label, with a link to this room's history on the right. */
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.panel-head .section-label {
+  margin-bottom: 0;
+}
+
+.history-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* A 26px tap target that doesn't make the row taller than the label beside it,
+     so the tiles still line up with What to do. */
+  padding-block: 6px;
+  margin: -6px 4px -6px 0;
+  line-height: 1;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.history-link:hover {
+  color: var(--ink);
+}
+
+.history-link app-icon {
+  transition: transform 0.25s ease;
+}
+
+.history-link:hover app-icon {
+  transform: translateX(3px);
+}
+
 .section-label {
   margin: 0 0 14px 4px;
   font: inherit;

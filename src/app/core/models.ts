@@ -143,6 +143,8 @@ export interface MonitorFeed {
   simulated?: boolean;
   /** The serial port it's plugged into, when it comes from the bridge. */
   portPath?: string;
+  /** The room its history is kept under (the bridge's room id). Defaults to `id`. */
+  roomId?: string;
 }
 
 /** A serial port the bridge can see, for the "connect a monitor" flow. */
@@ -161,6 +163,8 @@ export interface ConnectRequest {
 /** A monitor after its readings have been evaluated. What the screens use. */
 export interface Monitor {
   id: string;
+  /** Which room's history this monitor feeds (see HistorySource). */
+  roomId: string;
   name: string;
   online: boolean;
   takenAt: Date | null;
@@ -169,4 +173,114 @@ export interface Monitor {
   overall: OverallHealth | null;
   /** Readings that need something done, most urgent first. */
   actions: Reading[];
+}
+
+// ---------------------------------------------------------------------------
+// History
+// ---------------------------------------------------------------------------
+
+/** Every series history is kept for: the six main readings plus each gas. */
+export type HistoryMetric = 'co2' | 'pm25' | 'pm10' | 'temperature' | 'humidity' | 'pressure' | 'co' | 'isoprene' | 'ethane';
+export type HistoryRange = '24h' | '7d' | '30d';
+
+/** Where history comes from: generated in the browser, or the bridge's database. */
+export type HistoryOrigin = 'browser' | 'bridge';
+
+/** A room with history. History belongs to the room, so it survives renames. */
+export interface HistoryRoom {
+  id: string;
+  name: string;
+  /** Earlier names, oldest first; renamedAt is when it stopped being called that (unix ms). */
+  formerNames: { name: string; renamedAt: number }[];
+  /** When its monitor last reported (unix ms), or null if never. */
+  lastReadingAt: number | null;
+}
+
+/** One time bucket. Values are in SensorSnapshot units (°C, %, µg/m³, ppm, ppb, hPa). */
+export interface HistoryBucket {
+  /** Bucket start, unix ms. */
+  t: number;
+  avg: number;
+  min: number;
+  max: number;
+  /** Average of this bucket and the 5 before it. */
+  rolling: number;
+  /** Readings in the bucket. */
+  n: number;
+}
+
+export interface RoomSeries {
+  room: string;
+  buckets: HistoryBucket[];
+}
+
+export interface HistorySeries {
+  metric: HistoryMetric;
+  range: HistoryRange;
+  bucketMs: number;
+  /** Window start (inclusive) and end (exclusive), unix ms. */
+  from: number;
+  to: number;
+  rooms: RoomSeries[];
+  /** True when the history is made up (sample or seeded), not from real monitors. */
+  simulated: boolean;
+}
+
+export interface PatternCell {
+  /** 0 = Sunday … 6 = Saturday. */
+  weekday: number;
+  /** 0–23, local time. */
+  hour: number;
+  avg: number;
+  n: number;
+}
+
+export interface DailyPattern {
+  metric: HistoryMetric;
+  room: string;
+  days: number;
+  cells: PatternCell[];
+  simulated: boolean;
+}
+
+export interface HistorySummary {
+  metric: HistoryMetric;
+  room: string;
+  range: HistoryRange;
+  /** Readings in the period. 0 means no history for it. */
+  readings: number;
+  avg: number | null;
+  /** Share of the period in each zone, 0–1. */
+  zones: Record<Tone, number>;
+  /** Local hour with the highest average. */
+  peakHour: number | null;
+  /** Local hour most often out of range (unhealthy counts double), or null if always healthy. */
+  worstHour: number | null;
+  /** Average at the worst hour, to tell "too high" from "too low". */
+  worstHourAvg: number | null;
+  /** The period before, for comparison. Null when there's no history that far back. */
+  previous: { avg: number; good: number } | null;
+  simulated: boolean;
+}
+
+export interface SeriesQuery {
+  metric: HistoryMetric;
+  rooms: string[];
+  range: HistoryRange;
+  /** Offset from UTC in minutes, east positive. */
+  tz: number;
+}
+
+export interface PatternQuery {
+  metric: HistoryMetric;
+  room: string;
+  days: number;
+  tz: number;
+}
+
+export interface SummaryQuery {
+  metric: HistoryMetric;
+  room: string;
+  range: HistoryRange;
+  tz: number;
 }

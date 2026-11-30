@@ -7,10 +7,11 @@
   "scripts": {
     "start": "node server.js",
     "mock": "node server.js --mock",
-    "test": "node --test"
+    "test": "node --test",
+    "seed": "node seed.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.18"
   },
   "dependencies": {
     "@serialport/parser-readline": "13.0.0",

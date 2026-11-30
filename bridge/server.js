@@ -21,6 +21,28 @@
  *   GET    /api/monitors/stream     the same list, pushed on every change (text/event-stream)
  *   POST   /api/monitors            connect one: { "portPath": "/dev/tty.usbserial-1", "name": "Bedroom" }
  *   DELETE /api/monitors/:id        disconnect one
+ *
+ * History (stored in SQLite at bridge/data/vane.db; see history.js). History belongs to a
+ * room, so renaming a room or replacing its monitor keeps it. Every parameter is checked
+ * against an allowlist and anything else gets a 400.
+ *   GET    /api/rooms               every room with history: { id, name, formerNames, lastReadingAt }
+ *   PATCH  /api/rooms/:id           rename a room, keeping its history: { "name": "Main bedroom" }
+ *   GET    /api/history?metric=co2&rooms=bedroom,kitchen&range=24h|7d|30d&tz=-300
+ *                                   time buckets per room (5 min for 24h, 1 h for 7d, 4 h for 30d),
+ *                                   each with avg, min, max and a rolling average of the last 6 buckets
+ *   GET    /api/history/daily-pattern?metric=co2&room=bedroom&days=30&tz=-300
+ *                                   average by weekday × hour of day, for a heatmap
+ *   GET    /api/history/summary?metric=co2&room=bedroom&range=7d&tz=-300
+ *                                   average, share of time in each zone, worst and peak hour,
+ *                                   and the previous period for comparison
+ *   metric: co2 | pm25 | pm10 | temperature | humidity | pressure | co | isoprene | ethane
+ *   rooms:  1–4 room ids from /api/rooms, comma-separated (room: exactly one)
+ *   tz:     the browser's offset from UTC in minutes, east positive (-new Date().getTimezoneOffset())
+ *   days:   1–90
+ *   Every history reply also says whether the data is simulated (seeded with `npm run seed`).
+ *
+ * History is written as readings arrive (at most one row per monitor per metric per
+ * minute) and anything older than 90 days is deleted on start-up and once a day.
  */
 
 const fs = require('node:fs');
@@ -28,6 +50,7 @@ const path = require('node:path');
 const express = require('express');
 const { SerialPort, SerialPortMock } = require('serialport');
 const { ReadlineParser } = require('@serialport/parser-readline');
+const { openHistory, METRICS, RANGES } = require('./history.js');
 
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'device-config.json'), 'utf8'));
 const MOCK = process.argv.includes('--mock');
@@ -35,6 +58,10 @@ const PORT = Number(process.env.PORT) || config.server.port;
 const BAUD_RATE = config.device.baudRate;
 const STALE_AFTER_MS = config.device.staleAfterMs;
 const Port = MOCK ? SerialPortMock : SerialPort;
+const DB_FILE = process.env.VANE_DB || path.join(__dirname, 'data', 'vane.db');
+
+/** The history database. Set by createApp(). */
+let history = null;
 
 /** id -> { id, name, portPath, port, reading, lastSeen, error, closing, retries } */
 const monitors = new Map();
@@ -81,6 +108,7 @@ function toFeed(m) {
   return {
     id: m.id,
     name: m.name,
+    roomId: m.roomId,
     portPath: m.portPath,
     online,
     simulated: MOCK,
@@ -135,6 +163,7 @@ async function attach(m) {
       m.reading = { ...m.reading, ...parseLine(text) };
       m.lastSeen = Date.now();
       m.error = null;
+      history?.record(m.id, m.roomId, m.reading, m.lastSeen);
     } catch {
       m.error = 'The monitor sent data the bridge could not read.';
     }
@@ -177,9 +206,14 @@ async function connectMonitor({ portPath, name }) {
     err.status = 409;
     throw err;
   }
+  // The room this monitor reports for. An existing room with this name (any case) keeps its
+  // history, and the monitor takes the room's name as it's stored ("bedroom" joins "Bedroom").
+  const roomId = history ? history.ensureRoom(name) : null;
+  if (roomId) name = history.roomName(roomId) ?? name;
   const m = {
     id: slugFor(name),
     name,
+    roomId,
     portPath,
     port: null,
     reading: null,
@@ -237,60 +271,154 @@ function startFakeFirmware(m) {
 // HTTP
 // ---------------------------------------------------------------------------
 
-const app = express();
-app.use(express.json());
+/**
+ * The HTTP app, using the given history database. Tests pass an in-memory one.
+ */
+function createApp(historyDb) {
+  history = historyDb;
+  const app = express();
+  app.use(express.json());
 
-app.get('/api/health', (req, res) => res.json({ ok: true, mock: MOCK }));
+  app.get('/api/health', (req, res) => res.json({ ok: true, mock: MOCK }));
 
-app.get('/api/ports', async (req, res) => {
-  try {
-    const ports = await Port.list();
-    const used = new Set([...monitors.values()].map((m) => m.portPath));
-    res.json(ports.map((p) => ({ path: p.path, manufacturer: p.manufacturer ?? null, inUse: used.has(p.path) })));
-  } catch (err) {
-    res.status(500).json({ error: 'Could not list serial ports.', details: err.message });
-  }
-});
-
-app.get('/api/monitors', (req, res) => res.json(list()));
-
-app.get('/api/monitors/stream', (req, res) => {
-  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-  res.flushHeaders();
-  res.write(`event: monitors\ndata: ${JSON.stringify(list())}\n\n`);
-  clients.add(res);
-  req.on('close', () => clients.delete(res));
-});
-
-app.post('/api/monitors', async (req, res) => {
-  const portPath = typeof req.body?.portPath === 'string' ? req.body.portPath.trim() : '';
-  const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 40) : '';
-  if (!portPath || !name) {
-    return res.status(400).json({ error: 'Both a port and a room name are required.' });
-  }
-  try {
-    res.status(201).json(await connectMonitor({ portPath, name }));
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.status ? err.message : 'Could not open that port.', details: err.message });
-  }
-});
-
-app.delete('/api/monitors/:id', (req, res) => {
-  if (!disconnectMonitor(req.params.id)) return res.status(404).json({ error: 'No monitor with that id.' });
-  res.status(204).end();
-});
-
-// Serve the built web app too, so one command runs everything (`npm run build` in the app first).
-const webApp = path.join(__dirname, '..', 'dist', 'vane', 'browser');
-if (fs.existsSync(webApp)) {
-  app.use(express.static(webApp));
-  app.use((req, res, next) => {
-    if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
-    res.sendFile(path.join(webApp, 'index.html'));
+  app.get('/api/ports', async (req, res) => {
+    try {
+      const ports = await Port.list();
+      const used = new Set([...monitors.values()].map((m) => m.portPath));
+      res.json(ports.map((p) => ({ path: p.path, manufacturer: p.manufacturer ?? null, inUse: used.has(p.path) })));
+    } catch (err) {
+      res.status(500).json({ error: 'Could not list serial ports.', details: err.message });
+    }
   });
+
+  app.get('/api/monitors', (req, res) => res.json(list()));
+
+  app.get('/api/monitors/stream', (req, res) => {
+    res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.flushHeaders();
+    res.write(`event: monitors\ndata: ${JSON.stringify(list())}\n\n`);
+    clients.add(res);
+    req.on('close', () => clients.delete(res));
+  });
+
+  app.post('/api/monitors', async (req, res) => {
+    const portPath = typeof req.body?.portPath === 'string' ? req.body.portPath.trim() : '';
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 40) : '';
+    if (!portPath || !name) {
+      return res.status(400).json({ error: 'Both a port and a room name are required.' });
+    }
+    try {
+      res.status(201).json(await connectMonitor({ portPath, name }));
+    } catch (err) {
+      res.status(err.status || 500).json({ error: err.status ? err.message : 'Could not open that port.', details: err.message });
+    }
+  });
+
+  app.delete('/api/monitors/:id', (req, res) => {
+    if (!disconnectMonitor(req.params.id)) return res.status(404).json({ error: 'No monitor with that id.' });
+    res.status(204).end();
+  });
+
+  // History -------------------------------------------------------------------
+
+  const ROOM_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
+
+  /** A 400 with a readable message. */
+  function badRequest(res, message) {
+    return res.status(400).json({ error: message });
+  }
+
+  /** Read and check the shared history params. Returns { ok, ... } or { error }. */
+  function historyParams(query, { multipleRooms = false, needsRange = true, needsDays = false } = {}) {
+    const str = (v) => (typeof v === 'string' ? v : undefined);
+    const metric = str(query.metric);
+    if (!metric || !METRICS.includes(metric)) return { error: `metric must be one of: ${METRICS.join(', ')}.` };
+
+    const out = { metric };
+    if (needsRange) {
+      const range = str(query.range);
+      if (!range || !Object.hasOwn(RANGES, range)) return { error: 'range must be 24h, 7d or 30d.' };
+      out.range = range;
+    }
+    if (needsDays) {
+      const days = Number(str(query.days) ?? '30');
+      if (!Number.isInteger(days) || days < 1 || days > 90) return { error: 'days must be a whole number from 1 to 90.' };
+      out.days = days;
+    }
+
+    const tzRaw = str(query.tz) ?? '0';
+    const tz = Number(tzRaw);
+    if (!/^-?\d{1,3}$/.test(tzRaw) || tz < -840 || tz > 840) return { error: 'tz must be minutes from UTC, -840 to 840.' };
+    out.tz = tz;
+
+    const raw = str(multipleRooms ? query.rooms : query.room);
+    const rooms = raw ? raw.split(',').map((r) => r.trim()) : [];
+    if (!rooms.length) return { error: multipleRooms ? 'rooms is required.' : 'room is required.' };
+    if (!multipleRooms && rooms.length > 1) return { error: 'room takes exactly one room id.' };
+    if (rooms.length > 4) return { error: 'Compare at most 4 rooms at once.' };
+    if (new Set(rooms).size !== rooms.length) return { error: 'Each room may only be listed once.' };
+    for (const r of rooms) {
+      if (!ROOM_ID.test(r) || !history.hasRoom(r)) return { error: `Unknown room: ${r.slice(0, 48)}.` };
+    }
+    if (multipleRooms) out.rooms = rooms;
+    else out.room = rooms[0];
+    return out;
+  }
+
+  app.get('/api/rooms', (req, res) => res.json({ simulated: history.isSimulated(), rooms: history.rooms() }));
+
+  app.patch('/api/rooms/:id', (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 40) : '';
+    if (!name) return badRequest(res, 'A room name is required.');
+    if (!ROOM_ID.test(req.params.id)) return res.status(404).json({ error: 'No room with that id.' });
+    try {
+      const room = history.renameRoom(req.params.id, name);
+      if (!room) return res.status(404).json({ error: 'No room with that id.' });
+      // Monitors in this room take the new name too.
+      for (const m of monitors.values()) if (m.roomId === room.id) m.name = room.name;
+      broadcast();
+      res.json(room);
+    } catch (err) {
+      res.status(err.status || 500).json({ error: err.status ? err.message : 'Could not rename the room.' });
+    }
+  });
+
+  app.get('/api/history', (req, res) => {
+    const p = historyParams(req.query, { multipleRooms: true });
+    if (p.error) return badRequest(res, p.error);
+    res.json({ simulated: history.isSimulated(), ...history.series(p) });
+  });
+
+  app.get('/api/history/daily-pattern', (req, res) => {
+    const p = historyParams(req.query, { needsRange: false, needsDays: true });
+    if (p.error) return badRequest(res, p.error);
+    res.json({ simulated: history.isSimulated(), ...history.dailyPattern(p) });
+  });
+
+  app.get('/api/history/summary', (req, res) => {
+    const p = historyParams(req.query);
+    if (p.error) return badRequest(res, p.error);
+    res.json({ simulated: history.isSimulated(), ...history.summary(p) });
+  });
+
+  // Serve the built web app too, so one command runs everything (`npm run build` in the app first).
+  const webApp = path.join(__dirname, '..', 'dist', 'vane', 'browser');
+  if (fs.existsSync(webApp)) {
+    app.use(express.static(webApp));
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+      res.sendFile(path.join(webApp, 'index.html'));
+    });
+  }
+
+  return app;
 }
 
 function start() {
+  const app = createApp(openHistory(DB_FILE));
+  // Drop history past the retention window now and once a day.
+  history.prune();
+  setInterval(() => history.prune(), 24 * 60 * 60 * 1000).unref();
   // Re-send every few seconds so monitors that go quiet show as offline, and connections stay open.
   setInterval(broadcast, 5000);
   if (MOCK) setUpMockPorts();
@@ -312,4 +440,4 @@ function start() {
 // Only start when run directly (`node server.js`), not when imported by tests.
 if (require.main === module) start();
 
-module.exports = { parseLine };
+module.exports = { parseLine, createApp };

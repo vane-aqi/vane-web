@@ -82,6 +82,10 @@ export class SampleSensorSource extends SensorSource {
   disconnect(): Promise<void> {
     return Promise.resolve();
   }
+
+  renameRoom(_roomId: string, _name: string): Promise<void> {
+    return Promise.reject(new Error(BRIDGE_NEEDED));
+  }
 }
 
 export const BRIDGE_NEEDED = 'Start the Vane bridge on this computer to connect a monitor.';

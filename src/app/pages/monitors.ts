@@ -35,7 +35,16 @@ import { Icon } from '../shared/icon';
               }
             </div>
             <div class="name">
-              <h2>{{ m.name }}</h2>
+              @if (renaming() === m.id) {
+                <form class="rename" [formGroup]="renameForm" (ngSubmit)="saveName(m.roomId, m.name)" novalidate>
+                  <label class="visually-hidden" [for]="'rename-' + m.id">New name for {{ m.name }}</label>
+                  <input [id]="'rename-' + m.id" class="soft-inset" formControlName="name" maxlength="40" autocomplete="off" />
+                  <button type="submit" class="link-button strong" [disabled]="renameForm.invalid">Save</button>
+                  <button type="button" class="link-button" (click)="renaming.set(null)">Cancel</button>
+                </form>
+              } @else {
+                <h2>{{ m.name }}</h2>
+              }
               <p class="mono muted">
                 {{ m.online ? ({ sample: 'Online · sample data', mock: 'Online · test monitor', live: 'Online' })[store.dataSource()] : 'Not reporting' }}
               </p>
@@ -52,7 +61,10 @@ import { Icon } from '../shared/icon';
                 Open <app-icon name="arrow-right" [size]="16" />
               </a>
               @if (store.dataSource() !== 'sample') {
-                <button type="button" class="link-button" (click)="disconnect(m.id, m.name)">Disconnect</button>
+                <span class="secondary">
+                  <button type="button" class="link-button" (click)="startRename(m.id, m.name)">Rename</button>
+                  <button type="button" class="link-button" (click)="disconnect(m.id, m.name)">Disconnect</button>
+                </span>
               }
             </span>
           </li>
@@ -257,6 +269,36 @@ import { Icon } from '../shared/icon';
     .link-button:hover {
       color: var(--ink);
     }
+    .link-button.strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .secondary {
+      display: inline-flex;
+      gap: 14px;
+    }
+    /* Renaming happens in place: the name becomes a field. History stays with the room. */
+    .rename {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+    }
+    .rename input {
+      flex: 1 1 140px;
+      min-width: 0;
+      min-height: 40px;
+      padding: 0 14px;
+      border: 1px solid transparent;
+      color: var(--ink);
+      font: inherit;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .rename input:focus {
+      outline: none;
+      border-color: var(--ink);
+    }
 
     /* Add a monitor */
     .add {
@@ -435,6 +477,9 @@ export class Monitors {
 
   protected readonly ports = signal<SerialPortInfo[]>([]);
   protected readonly busy = signal(false);
+  /** The monitor whose room is being renamed, if any. */
+  protected readonly renaming = signal<string | null>(null);
+  protected readonly renameForm = this.fb.group({ name: ['', [Validators.required, Validators.maxLength(40)]] });
   protected readonly message = signal('');
   protected readonly form = this.fb.group({
     portPath: ['', Validators.required],
@@ -474,6 +519,28 @@ export class Monitors {
       this.message.set(errorText(e));
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  protected startRename(id: string, name: string): void {
+    this.renameForm.setValue({ name });
+    this.renaming.set(id);
+    // Focus the field once it renders.
+    setTimeout(() => document.getElementById(`rename-${id}`)?.focus());
+  }
+
+  protected async saveName(roomId: string, oldName: string): Promise<void> {
+    const name = this.renameForm.getRawValue().name.trim();
+    if (!name || name === oldName) {
+      this.renaming.set(null);
+      return;
+    }
+    try {
+      await this.store.renameRoom(roomId, name);
+      this.message.set(`${oldName} is now ${name}. Its history comes with it.`);
+      this.renaming.set(null);
+    } catch (e) {
+      this.message.set(errorText(e));
     }
   }
 

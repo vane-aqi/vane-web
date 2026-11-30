@@ -9,6 +9,7 @@
 # Node
 /node_modules
 /bridge/node_modules
+/bridge/data
 npm-debug.log
 yarn-error.log
 

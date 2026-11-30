@@ -32,6 +32,7 @@ const GASES_STATUS: Record<Tone, string> = {
 
 const NO_MONITOR: Monitor = {
   id: 'none',
+  roomId: 'none',
   name: 'No monitors',
   online: false,
   takenAt: null,
@@ -83,6 +84,10 @@ export class ReadingsStore {
     return this.source.disconnect(monitorId);
   }
 
+  renameRoom(roomId: string, name: string) {
+    return this.source.renameRoom(roomId, name);
+  }
+
   private toMonitor(feed: MonitorFeed): Monitor {
     const snapshot = feed.online ? feed.snapshot : null;
     // Only the readings this monitor actually reports.
@@ -91,6 +96,7 @@ export class ReadingsStore {
       : [];
     return {
       id: feed.id,
+      roomId: feed.roomId ?? feed.id,
       name: feed.name,
       online: feed.online,
       takenAt: snapshot?.takenAt ?? null,

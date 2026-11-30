@@ -55,7 +55,12 @@
       </section>
 
       <section class="advice-area ruled" aria-labelledby="advice-label" appReveal="rule">
-        <p class="mono label" id="advice-label" appReveal [revealDelay]="0.1">What to do</p>
+        <div class="advice-head" appReveal [revealDelay]="0.1">
+          <p class="mono label" id="advice-label">What to do</p>
+          <a class="history-link" routerLink="/history" [queryParams]="{ room: monitor().roomId, metric: historyMetric() }">
+            See history <app-icon name="arrow-right" [size]="14" />
+          </a>
+        </div>
         <p class="advice-text" appReveal [revealDelay]="0.18">{{ r.advice }}</p>
 
         <div class="facts" appReveal [revealDelay]="0.3">

@@ -80,7 +80,12 @@
 
     @if (m.online) {
       <section class="panel" aria-labelledby="readings-heading">
-        <h2 id="readings-heading" class="mono muted section-label">Readings</h2>
+        <div class="panel-head">
+          <h2 id="readings-heading" class="mono muted section-label">Readings</h2>
+          <a class="history-link" routerLink="/history" [queryParams]="{ room: m.roomId }">
+            History <app-icon name="arrow-right" [size]="14" />
+          </a>
+        </div>
         <ul class="rows">
           @for (r of m.readings; track r.id) {
             <li>

@@ -165,6 +165,38 @@ h1 {
   color: var(--tone-fg);
 }
 
+/* "What to do" and the link to this reading's history share one line. */
+.advice-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.history-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.history-link:hover {
+  color: var(--ink);
+}
+
+.history-link app-icon {
+  transition: transform 0.25s ease;
+}
+
+.history-link:hover app-icon {
+  transform: translateX(3px);
+}
+
 .advice-text {
   font-size: clamp(19px, min(2vw, 3.3vh), 30px);
   font-weight: 500;

@@ -58,6 +58,12 @@ import { SmoothScroll } from './motion/smooth-scroll';
         radial-gradient(30% 42% at 26% 52%, var(--sky), transparent 70%),
         radial-gradient(34% 36% at 78% 86%, var(--sage), transparent 70%);
     }
+    /* History: sky across the top behind the headline, a little sage low on the left. */
+    .page-glow[data-page='history'] {
+      background:
+        radial-gradient(34% 30% at 70% 12%, var(--sky), transparent 70%),
+        radial-gradient(28% 34% at 10% 76%, var(--sage), transparent 70%);
+    }
     /* Monitors: sage leading from the top left, sky toward the add-a-monitor tile. */
     .page-glow[data-page='monitors'] {
       background:

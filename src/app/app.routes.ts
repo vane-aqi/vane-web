@@ -19,6 +19,11 @@ export const routes: Routes = [
     },
   },
   {
+    path: 'history',
+    loadComponent: () => import('./pages/history/history').then((m) => m.History),
+    title: 'History · Vane',
+  },
+  {
     path: 'monitors',
     loadComponent: () => import('./pages/monitors').then((m) => m.Monitors),
     title: 'Monitors · Vane',

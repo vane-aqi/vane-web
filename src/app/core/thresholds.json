@@ -1,0 +1,82 @@
+{
+  "$comment": "Every reading's scale and zone boundaries, in the units of SensorSnapshot (ppm, µg/m³, °C, %, hPa, ppb). The one source of truth: metric-definitions.ts adds each zone's status and advice to these, and the bridge (bridge/history.js) reads this file to split history into zones. Zones run from `from` (inclusive) to `to` (exclusive), in order, with no gaps.",
+  "co2": {
+    "min": 0,
+    "max": 2000,
+    "zones": [
+      { "from": 0, "to": 1000, "tone": "good" },
+      { "from": 1000, "to": 1500, "tone": "watch" },
+      { "from": 1500, "to": 2000, "tone": "alert" }
+    ]
+  },
+  "pm25": {
+    "min": 0,
+    "max": 75,
+    "zones": [
+      { "from": 0, "to": 9, "tone": "good" },
+      { "from": 9, "to": 35.5, "tone": "watch" },
+      { "from": 35.5, "to": 75, "tone": "alert" }
+    ]
+  },
+  "pm10": {
+    "min": 0,
+    "max": 250,
+    "zones": [
+      { "from": 0, "to": 55, "tone": "good" },
+      { "from": 55, "to": 155, "tone": "watch" },
+      { "from": 155, "to": 250, "tone": "alert" }
+    ]
+  },
+  "temperature": {
+    "min": 10,
+    "max": 32,
+    "zones": [
+      { "from": 10, "to": 20, "tone": "watch", "swatch": "cold" },
+      { "from": 20, "to": 24, "tone": "good", "swatch": "comfort" },
+      { "from": 24, "to": 32, "tone": "watch", "swatch": "hot" }
+    ]
+  },
+  "humidity": {
+    "min": 0,
+    "max": 100,
+    "zones": [
+      { "from": 0, "to": 30, "tone": "watch" },
+      { "from": 30, "to": 50, "tone": "good" },
+      { "from": 50, "to": 70, "tone": "watch" },
+      { "from": 70, "to": 100, "tone": "alert" }
+    ]
+  },
+  "pressure": {
+    "min": 950,
+    "max": 1050,
+    "zones": [
+      { "from": 950, "to": 990, "tone": "watch" },
+      { "from": 990, "to": 1030, "tone": "good" },
+      { "from": 1030, "to": 1050, "tone": "watch" }
+    ]
+  },
+  "co": {
+    "min": 0,
+    "max": 50,
+    "zones": [
+      { "from": 0, "to": 9, "tone": "good" },
+      { "from": 9, "to": 50, "tone": "alert" }
+    ]
+  },
+  "isoprene": {
+    "min": 0,
+    "max": 10,
+    "zones": [
+      { "from": 0, "to": 1, "tone": "good" },
+      { "from": 1, "to": 10, "tone": "watch" }
+    ]
+  },
+  "ethane": {
+    "min": 0,
+    "max": 15,
+    "zones": [
+      { "from": 0, "to": 2, "tone": "good" },
+      { "from": 2, "to": 15, "tone": "watch" }
+    ]
+  }
+}

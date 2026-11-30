@@ -18,8 +18,14 @@ export class SmoothScroll {
     if (this.started) return;
     this.started = true;
 
-    // Each new page starts at the top.
-    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => this.toTop());
+    // Each new page starts at the top. Changing only the query (a room, a range) stays put,
+    // so controls that sync to the URL don't jump the page.
+    let lastPath = '';
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {
+      const path = e.urlAfterRedirects.split(/[?#]/)[0];
+      if (path !== lastPath) this.toTop();
+      lastPath = path;
+    });
 
     if (prefersReducedMotion()) return;
     this.lenis = new Lenis({ autoRaf: false, lerp: 0.1 });

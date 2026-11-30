@@ -27,4 +27,6 @@ export abstract class SensorSource {
   /** Start reading a monitor on a port, named after its room. */
   abstract connect(request: ConnectRequest): Promise<void>;
   abstract disconnect(monitorId: string): Promise<void>;
+  /** Rename a room. Its history is kept (history belongs to the room, not the name). */
+  abstract renameRoom(roomId: string, name: string): Promise<void>;
 }

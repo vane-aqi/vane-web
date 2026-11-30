@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { historyMetricFor } from '../../core/history-metrics';
 import { ReadingsStore } from '../../core/readings-store';
 import { ArcGauge } from '../../shared/arc-gauge';
 import { Icon } from '../../shared/icon';
@@ -30,5 +31,7 @@ export class ReadingDetail {
 
   protected readonly monitor = computed(() => this.store.monitor(this.room()));
   protected readonly reading = computed(() => this.monitor().readings.find((r) => r.id === this.id()));
+  /** The history series for this reading (the gases page shows carbon monoxide). */
+  protected readonly historyMetric = computed(() => historyMetricFor(this.reading()?.id ?? 'co2'));
   protected readonly compact = mediaQuery('(max-width: 699px)');
 }
