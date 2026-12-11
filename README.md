@@ -191,3 +191,10 @@ Known limit: the user's UTC offset is applied to the whole window, so around a d
 - Room names and sample values in `core/sample-sensor-source.ts` (and the matching simulated history in `core/history-generator.ts`)
 - The contact form doesn't send anywhere yet (see the `TODO` in `contact.ts`)
 - `[SHIPPING DETAILS]` on the Shop page (`pages/shop.ts`), and its restock email form doesn't send anywhere yet
+
+## Credits
+
+- **Jessie Yang:** product, UX and front-end design and development, the bridge, the History feature
+- **Ryan:** electrical engineering and biomedical engineering specs
+  - EE: the monitor's sensors and its serial data format (baud rate, one JSON reading per line, the sensor fields, offline timing). See `docs/connecting-a-monitor.md` and `bridge/device-config.json`.
+  - BME: the health zones, thresholds and advice for each reading. See `core/thresholds.json` and `core/metric-definitions.ts`.
